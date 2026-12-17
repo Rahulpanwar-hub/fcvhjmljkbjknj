@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chemylab Academy — 3D Periodic Table &amp; Atomic Viewer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: #f1f5f9;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 18% 15%, rgba(34, 197, 94, 0.11), transparent 42%),
+        radial-gradient(circle at 82% 20%, rgba(217, 70, 239, 0.12), transparent 45%),
+        radial-gradient(circle at 50% 90%, rgba(56, 189, 248, 0.10), transparent 48%),
+        #05070d;
+    }
+
+    .neon-panel {
+      background: rgba(12, 17, 29, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(14px);
+    }
+
+    .floating-3d-card {
+      background: linear-gradient(155deg, rgba(16, 22, 38, 0.96), rgba(7, 10, 18, 0.98));
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 28px rgba(56, 189, 248, 0.16);
+      backdrop-filter: blur(18px);
+    }
+
+    .pt-grid {
+      display: grid;
+      grid-template-columns: repeat(18, minmax(44px, 1fr));
+      gap: 5px;
+    }
+
+    .el-tile {
+      border-radius: 7px;
+      padding: 4px 5px;
+      min-height: 54px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.2s ease;
+    }
+
+    .el-tile:hover {
+      transform: translateY(-2px) scale(1.08);
+      z-index: 20;
+    }
+
+    .el-active {
+      outline: 2px solid #ffffff;
+      transform: scale(1.07);
+      z-index: 15;
+    }
+
+    .el-dim {
+      opacity: 0.18;
+      filter: grayscale(0.65);
+    }
+
+    .c-green {
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid #4ade80;
+      color: #dcfce7;
+      box-shadow: 0 0 10px rgba(74, 222, 128, 0.25);
+    }
+    .c-cyan {
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid #22d3ee;
+      color: #cffafe;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.25);
+    }
+    .c-pink {
+      background: rgba(236, 72, 153, 0.15);
+      border: 1px solid #f472b6;
+      color: #fce7f3;
+      box-shadow: 0 0 10px rgba(244, 114, 182, 0.25);
+    }
+    .c-purple {
+      background: rgba(168, 85, 247, 0.15);
+      border: 1px solid #c084fc;
+      color: #f3e8ff;
+      box-shadow: 0 0 10px rgba(192, 132, 252, 0.25);
+    }
+    .c-amber {
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px solid #facc15;
+      color: #fef9c3;
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.22);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header class="neon-panel sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+    <div class="flex items-center gap-6">
+      <div class="text-sm font-black tracking-widest text-white">
+        CHEMYLAB <span class="font-normal text-slate-400">| ACADEMY</span>
+      </div>
+      <nav class="hidden items-center gap-5 text-[11px] font-bold tracking-wider text-slate-400 md:flex">
+        <span class="cursor-pointer border-b border-emerald-400 pb-0.5 text-emerald-400" onclick="selectElement(10)">ELEMENTS</span>
+        <span class="cursor-pointer hover:text-white" onclick="selectElement(6)">CARBON</span>
+        <span class="cursor-pointer hover:text-white" onclick="selectElement(10)">NEON</span>
+        <span class="cursor-pointer hover:text-white" onclick="selectElement(11)">SODIUM</span>
+      </nav>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="Search..."
+        class="w-36 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none sm:w-48"
+      />
+      <button
+        onclick="resetDashboard()"
+        class="rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
+      >
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="mx-auto grid max-w-[1480px] grid-cols-1 gap-4 p-4 lg:grid-cols-12">
+
+    <!-- PERIODIC TABLE (8 COLS) -->
+    <section class="neon-panel rounded-2xl p-4 lg:col-span-8">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-lg font-black tracking-wider text-white sm:text-xl">
+          PERIODIC TABLE DASHBOARD
+        </h1>
+
+        <div class="flex items-center gap-3 rounded-xl border border-pink-400/50 bg-slate-950/90 px-3.5 py-2 shadow-[0_0_20px_rgba(244,114,182,0.2)]">
+          <div class="text-right leading-tight">
+            <div id="hdrZ" class="text-[11px] font-bold text-pink-400">10</div>
+            <div id="hdrMass" class="font-mono text-[10px] text-slate-400">20.18</div>
+          </div>
+          <div id="hdrSym" class="text-2xl font-black text-white">Ne</div>
+          <div class="leading-tight">
+            <div id="hdrName" class="text-xs font-bold text-white">Neon</div>
+            <div id="hdrSub" class="text-[10px] text-slate-400">Group 18 • Period 2</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CATEGORY FILTER PILLS -->
+      <div class="mb-3 flex flex-wrap gap-2 text-xs font-semibold">
+        <button onclick="setFilter('all')" id="flt-all" class="f-pill rounded-md border border-emerald-400 bg-emerald-500/20 px-3 py-1 text-emerald-300">
+          ■ All
+        </button>
+        <button onclick="setFilter('metals')" id="flt-metals" class="f-pill rounded-md border border-slate-700 bg-slate-900/70 px-3 py-1 text-slate-300 hover:border-emerald-400">
+          ■ Metals
+        </button>
+        <button onclick="setFilter('nonmetals')" id="flt-nonmetals" class="f-pill rounded-md border border-slate-700 bg-slate-900/70 px-3 py-1 text-slate-300 hover:border-cyan-400">
+          ■ Nonmetals
+        </button>
+        <button onclick="setFilter('halogens')" id="flt-halogens" class="f-pill rounded-md border border-slate-700 bg-slate-900/70 px-3 py-1 text-slate-300 hover:border-pink-400">
+          ■ Halogens
+        </button>
+        <button onclick="setFilter('noble')" id="flt-noble" class="f-pill rounded-md border border-slate-700 bg-slate-900/70 px-3 py-1 text-slate-300 hover:border-purple-400">
+          ■ Noble Gases
+        </button>
+      </div>
+
+      <div class="overflow-x-auto pb-2">
+        <div id="gridContainer" class="pt-grid min-w-[820px]"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: FLOATING 3D ATOM CARD + ELEMENT PROPERTIES (4 COLS) -->
+    <aside class="flex flex-col gap-4 lg:col-span-4">
+
+      <!-- FLOATING 3D ELEMENT CARD (inspired by Ne card in image_cb5d4d.jpg) -->
+      <section class="floating-3d-card rounded-2xl p-4">
+        <!-- Top Row: Symbol + Z + Name on Left, Rotate & Zoom + Shells on Right -->
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="card3dSym" class="text-3xl font-black tracking-tight text-white">Ne</span>
+              <span id="card3dZ" class="font-mono text-xs font-bold text-slate-300">10</span>
+            </div>
+            <div id="card3dName" class="text-[11px] font-extrabold tracking-widest text-slate-300 uppercase">
+              NEON
+            </div>
+          </div>
+
+          <div class="text-right">
+            <div class="flex items-center justify-end gap-1.5 text-[11px] text-slate-300">
+              <button onclick="nudgeRotation()" class="rounded bg-white/10 px-2 py-0.5 font-semibold hover:bg-white/20">
+                ↻ Rotate
+              </button>
+              <button onclick="adjustAtomZoom(0.15)" class="rounded bg-white/10 px-1.5 py-0.5 font-bold hover:bg-white/20">+</button>
+              <button onclick="adjustAtomZoom(-0.15)" class="rounded bg-white/10 px-1.5 py-0.5 font-bold hover:bg-white/20">−</button>
+            </div>
+            <div id="card3dShells" class="mt-1 font-mono text-[11px] text-slate-300">
+              Shells: 2 &nbsp; 8
+            </div>
+          </div>
+        </div>
+
+        <!-- 3D ATOMIC VIEWPORT -->
+        <div
+          id="threeAtomBox"
+          class="relative mt-2 flex h-56 w-full cursor-grab items-center justify-center overflow-hidden rounded-xl border border-slate-800/90 bg-[#050811]"
+        >
+          <!-- Subshell indicator labels matching reference aesthetic -->
+          <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[10px] text-emerald-300/80">1s</span>
+          <span class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 font-mono text-[10px] text-cyan-300/80">2s</span>
+          <span id="orbitalSubLabel" class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] text-fuchsia-300/85">2p</span>
+          <svg id="fallbackAtomSvg" viewBox="0 0 240 240" class="hidden h-52 w-52"></svg>
+        </div>
+
+        <!-- Bottom Action Pills: ELEMENT INFO | EXPLORE | 3D VIEW -->
+        <div class="mt-3 grid grid-cols-3 gap-2 text-[10px] font-extrabold tracking-wider uppercase">
+          <button
+            id="tab3dInfo"
+            onclick="setCardTab('info')"
+            class="rounded-lg border border-slate-600 bg-slate-800/80 py-2 text-slate-200 hover:bg-slate-700"
+          >
+            ELEMENT INFO
+          </button>
+          <button
+            id="tab3dExplore"
+            onclick="setCardTab('explore')"
+            class="rounded-lg border border-emerald-400/70 bg-emerald-500/20 py-2 text-emerald-200 hover:bg-emerald-500/30"
+          >
+            EXPLORE
+          </button>
+          <button
+            id="tab3dView"
+            onclick="setCardTab('view3d')"
+            class="rounded-lg border border-sky-400/70 bg-sky-500/20 py-2 text-sky-200 hover:bg-sky-500/30"
+          >
+            3D VIEW
+          </button>
+        </div>
+
+        <!-- Interactive Sub-Panel (Info or Explore details when clicked) -->
+        <div id="card3dSubPanel" class="mt-3 rounded-xl border border-slate-800 bg-slate-950/75 p-3 text-xs leading-5 text-slate-300">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Atomic Mass:</span>
+            <strong id="subMass" class="font-mono text-white">20.180 u</strong>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">State / Category:</span>
+            <strong id="subState" class="text-pink-300">Gas • Noble Gas</strong>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Atomic Radius / EN:</span>
+            <strong id="subRadius" class="font-mono text-cyan-300">38 pm • N/A</strong>
+          </div>
+        </div>
+      </section>
+
+    </aside>
+  </main>
+
+  <script>
+    // [Z, sym, name, mass, group, period, fcat, col, shells, state, radiusPm, en, subshellTag]
+    const RAW = [
+      [1,"H","Hydrogen",1.008,1,1,"nonmetals","c-green",[1],"Gas",53,2.20,"1s¹"],
+      [2,"He","Helium",4.0026,18,1,"noble","c-pink",[2],"Gas",31,null,"1s²"],
+      [3,"Li","Lithium",6.94,1,2,"metals","c-green",[2,1],"Solid",167,0.98,"2s¹"],
+      [4,"Be","Beryllium",9.0122,2,2,"metals","c-green",[2,2],"Solid",112,1.57,"2s²"],
+      [5,"B","Boron",10.81,13,2,"metals","c-amber",[2,3],"Solid",87,2.04,"2p¹"],
+      [6,"C","Carbon",12.011,14,2,"nonmetals","c-cyan",[2,4],"Solid",67,2.55,"2p²"],
+      [7,"N","Nitrogen",14.007,15,2,"nonmetals","c-cyan",[2,5],"Gas",56,3.04,"2p³"],
+      [8,"O","Oxygen",15.999,16,2,"nonmetals","c-cyan",[2,6],"Gas",48,3.44,"2p⁴"],
+      [9,"F","Fluorine",18.998,17,2,"halogens","c-pink",[2,7],"Gas",42,3.98,"2p⁵"],
+      [10,"Ne","Neon",20.180,18,2,"noble","c-pink",[2,8],"Gas",38,null,"2p⁶"],
+      [11,"Na","Sodium",22.990,1,3,"metals","c-green",[2,8,1],"Solid",186,0.93,"3s¹"],
+      [12,"Mg","Magnesium",24.305,2,3,"metals","c-green",[2,8,2],"Solid",160,1.31,"3s²"],
+      [13,"Al","Aluminium",26.982,13,3,"metals","c-cyan",[2,8,3],"Solid",143,1.61,"3p¹"],
+      [14,"Si","Silicon",28.085,14,3,"metals","c-cyan",[2,8,4],"Solid",111,1.90,"3p²"],
+      [15,"P","Phosphorus",30.974,15,3,"nonmetals","c-cyan",[2,8,5],"Solid",98,2.19,"3p³"],
+      [16,"S","Sulfur",32.06,16,3,"nonmetals","c-cyan",[2,8,6],"Solid",88,2.58,"3p⁴"],
+      [17,"Cl","Chlorine",35.45,17,3,"halogens","c-cyan",[2,8,7],"Gas",79,3.16,"3p⁵"],
+      [18,"Ar","Argon",39.948,18,3,"noble","c-cyan",[2,8,8],"Gas",71,null,"3p⁶"],
+      [19,"K","Potassium",39.098,1,4,"metals","c-green",[2,8,8,1],"Solid",227,0.82,"4s¹"],
+      [20,"Ca","Calcium",40.078,2,4,"metals","c-green",[2,8,8,2],"Solid",197,1.00,"4s²"],
+      [21,"Sc","Scandium",44.956,3,4,"metals","c-green",[2,8,9,2],"Solid",162,1.36,"3d¹"],
+      [22,"Ti","Titanium",47.867,4,4,"metals","c-green",[2,8,10,2],"Solid",147,1.54,"3d²"],
+      [23,"V","Vanadium",50.942,5,4,"metals","c-green",[2,8,11,2],"Solid",134,1.63,"3d³"],
+      [24,"Cr","Chromium",51.996,6,4,"metals","c-green",[2,8,13,1],"Solid",128,1.66,"3d⁵"],
+      [25,"Mn","Manganese",54.938,7,4,"metals","c-green",[2,8,13,2],"Solid",127,1.55,"3d⁵"],
+      [26,"Fe","Iron",55.845,8,4,"metals","c-pink",[2,8,14,2],"Solid",126,1.83,"3d⁶"],
+      [27,"Co","Cobalt",58.933,9,4,"metals","c-green",[2,8,15,2],"Solid",125,1.88,"3d⁷"],
+      [28,"Ni","Nickel",58.693,10,4,"metals","c-green",[2,8,16,2],"Solid",124,1.91,"3d⁸"],
+      [29,"Cu","Copper",63.546,11,4,"metals","c-green",[2,8,18,1],"Solid",128,1.90,"3d¹⁰"],
+      [30,"Zn","Zinc",65.38,12,4,"metals","c-green",[2,8,18,2],"Solid",134,1.65,"3d¹⁰"],
+      [31,"Ga","Gallium",69.723,13,4,"metals","c-green",[2,8,18,3],"Solid",135,1.81,"4p¹"],
+      [32,"Ge","Germanium",72.630,14,4,"metals","c-green",[2,8,18,4],"Solid",122,2.01,"4p²"],
+      [33,"As","Arsenic",74.922,15,4,"metals","c-green",[2,8,18,5],"Solid",119,2.18,"4p³"],
+      [34,"Se","Selenium",78.971,16,4,"nonmetals","c-green",[2,8,18,6],"Solid",116,2.55,"4p⁴"],
+      [35,"Br","Bromine",79.904,17,4,"halogens","c-green",[2,8,18,7],"Liquid",114,2.96,"4p⁵"],
+      [36,"Kr","Krypton",83.798,18,4,"noble","c-green",[2,8,18,8],"Gas",88,3.00,"4p⁶"],
+      [37,"Rb","Rubidium",85.468,1,5,"metals","c-green",[2,8,18,8,1],"Solid",248,0.82,"5s¹"],
+      [38,"Sr","Strontium",87.62,2,5,"metals","c-green",[2,8,18,8,2],"Solid",215,0.95,"5s²"],
+      [39,"Y","Yttrium",88.906,3,5,"metals","c-green",[2,8,18,9,2],"Solid",180,1.22,"4d¹"],
+      [40,"Zr","Zirconium",91.224,4,5,"metals","c-green",[2,8,18,10,2],"Solid",160,1.33,"4d²"],
+      [41,"Nb","Niobium",92.906,5,5,"metals","c-green",[2,8,18,12,1],"Solid",146,1.60,"4d⁴"],
+      [42,"Mo","Molybdenum",95.95,6,5,"metals","c-green",[2,8,18,13,1],"Solid",139,2.16,"4d⁵"],
+      [43,"Tc","Technetium",98,7,5,"metals","c-green",[2,8,18,13,2],"Solid",136,1.90,"4d⁵"],
+      [44,"Ru","Ruthenium",101.07,8,5,"metals","c-green",[2,8,18,15,1],"Solid",134,2.20,"4d⁷"],
+      [45,"Rh","Rhodium",102.91,9,5,"metals","c-green",[2,8,18,16,1],"Solid",134,2.28,"4d⁸"],
+      [46,"Pd","Palladium",106.42,10,5,"metals","c-green",[2,8,18,18],"Solid",137,2.20,"4d¹⁰"],
+      [47,"Ag","Silver",107.87,11,5,"metals","c-green",[2,8,18,18,1],"Solid",144,1.93,"4d¹⁰"],
+      [48,"Cd","Cadmium",112.41,12,5,"metals","c-green",[2,8,18,18,2],"Solid",151,1.69,"4d¹⁰"],
+      [49,"In","Indium",114.82,13,5,"metals","c-green",[2,8,18,18,3],"Solid",167,1.78,"5p¹"],
+      [50,"Sn","Tin",118.71,14,5,"metals","c-green",[2,8,18,18,4],"Solid",140,1.96,"5p²"],
+      [51,"Sb","Antimony",121.76,15,5,"metals","c-green",[2,8,18,18,5],"Solid",140,2.05,"5p³"],
+      [52,"Te","Tellurium",127.60,16,5,"metals","c-green",[2,8,18,18,6],"Solid",142,2.10,"5p⁴"],
+      [53,"I","Iodine",126.90,17,5,"halogens","c-green",[2,8,18,18,7],"Solid",133,2.66,"5p⁵"],
+      [54,"Xe","Xenon",131.29,18,5,"noble","c-green",[2,8,18,18,8],"Gas",108,2.60,"5p⁶"],
+      [55,"Cs","Caesium",132.91,1,6,"metals","c-green",[2,8,18,18,8,1],"Solid",265,0.79,"6s¹"],
+      [56,"Ba","Barium",137.33,2,6,"metals","c-green",[2,8,18,18,8,2],"Solid",222,0.89,"6s²"],
+      [57,"La","Lanthanum",138.91,3,8,"metals","c-green",[2,8,18,18,9,2],"Solid",187,1.10,"5d¹"],
+      [58,"Ce","Cerium",140.12,4,8,"metals","c-green",[2,8,18,19,9,2],"Solid",182,1.12,"4f¹"],
+      [59,"Pr","Praseodymium",140.91,5,8,"metals","c-green",[2,8,18,21,8,2],"Solid",182,1.13,"4f³"],
+      [60,"Nd","Neodymium",144.24,6,8,"metals","c-green",[2,8,18,22,8,2],"Solid",181,1.14,"4f⁴"],
+      [61,"Pm","Promethium",145,7,8,"metals","c-green",[2,8,18,23,8,2],"Solid",183,1.13,"4f⁵"],
+      [62,"Sm","Samarium",150.36,8,8,"metals","c-green",[2,8,18,24,8,2],"Solid",180,1.17,"4f⁶"],
+      [63,"Eu","Europium",151.96,9,8,"metals","c-green",[2,8,18,25,8,2],"Solid",180,1.20,"4f⁷"],
+      [64,"Gd","Gadolinium",157.25,10,8,"metals","c-green",[2,8,18,25,9,2],"Solid",180,1.20,"4f⁷"],
+      [65,"Tb","Terbium",158.93,11,8,"metals","c-green",[2,8,18,27,8,2],"Solid",177,1.20,"4f⁹"],
+      [66,"Dy","Dysprosium",162.50,12,8,"metals","c-green",[2,8,18,28,8,2],"Solid",178,1.22,"4f¹⁰"],
+      [67,"Ho","Holmium",164.93,13,8,"metals","c-green",[2,8,18,29,8,2],"Solid",176,1.23,"4f¹¹"],
+      [68,"Er","Erbium",167.26,14,8,"metals","c-green",[2,8,18,30,8,2],"Solid",176,1.24,"4f¹²"],
+      [69,"Tm","Thulium",168.93,15,8,"metals","c-green",[2,8,18,31,8,2],"Solid",176,1.25,"4f¹³"],
+      [70,"Yb","Ytterbium",173.05,16,8,"metals","c-green",[2,8,18,32,8,2],"Solid",176,1.10,"4f¹⁴"],
+      [71,"Lu","Lutetium",174.97,17,8,"metals","c-green",[2,8,18,32,9,2],"Solid",174,1.27,"5d¹"],
+      [72,"Hf","Hafnium",178.49,4,6,"metals","c-green",[2,8,18,32,10,2],"Solid",159,1.30,"5d²"],
+      [73,"Ta","Tantalum",180.95,5,6,"metals","c-green",[2,8,18,32,11,2],"Solid",146,1.50,"5d³"],
+      [74,"W","Tungsten",183.84,6,6,"metals","c-green",[2,8,18,32,12,2],"Solid",139,2.36,"5d⁴"],
+      [75,"Re","Rhenium",186.21,7,6,"metals","c-green",[2,8,18,32,13,2],"Solid",137,1.90,"5d⁵"],
+      [76,"Os","Osmium",190.23,8,6,"metals","c-green",[2,8,18,32,14,2],"Solid",135,2.20,"5d⁶"],
+      [77,"Ir","Iridium",192.22,9,6,"metals","c-green",[2,8,18,32,15,2],"Solid",136,2.20,"5d⁷"],
+      [78,"Pt","Platinum",195.08,10,6,"metals","c-green",[2,8,18,32,17,1],"Solid",139,2.28,"5d⁹"],
+      [79,"Au","Gold",196.97,11,6,"metals","c-pink",[2,8,18,32,18,1],"Solid",144,2.54,"5d¹⁰"],
+      [80,"Hg","Mercury",200.59,12,6,"metals","c-green",[2,8,18,32,18,2],"Liquid",151,2.00,"5d¹⁰"],
+      [81,"Tl","Thallium",204.38,13,6,"metals","c-green",[2,8,18,32,18,3],"Solid",170,1.62,"6p¹"],
+      [82,"Pb","Lead",207.2,14,6,"metals","c-green",[2,8,18,32,18,4],"Solid",175,2.33,"6p²"],
+      [83,"Bi","Bismuth",208.98,15,6,"metals","c-green",[2,8,18,32,18,5],"Solid",156,2.02,"6p³"],
+      [84,"Po","Polonium",209,16,6,"metals","c-green",[2,8,18,32,18,6],"Solid",168,2.00,"6p⁴"],
+      [85,"At","Astatine",210,17,6,"halogens","c-green",[2,8,18,32,18,7],"Solid",140,2.20,"6p⁵"],
+      [86,"Rn","Radon",222,18,6,"noble","c-green",[2,8,18,32,18,8],"Gas",120,null,"6p⁶"],
+      [87,"Fr","Francium",223,1,7,"metals","c-green",[2,8,18,32,18,8,1],"Solid",260,0.70,"7s¹"],
+      [88,"Ra","Radium",226,2,7,"metals","c-green",[2,8,18,32,18,8,2],"Solid",221,0.90,"7s²"],
+      [89,"Ac","Actinium",227,3,9,"metals","c-green",[2,8,18,32,18,9,2],"Solid",188,1.10,"6d¹"],
+      [90,"Th","Thorium",232.04,4,9,"metals","c-green",[2,8,18,32,18,10,2],"Solid",180,1.30,"6d²"],
+      [91,"Pa","Protactinium",231.04,5,9,"metals","c-green",[2,8,18,32,20,9,2],"Solid",161,1.50,"5f²"],
+      [92,"U","Uranium",238.03,6,9,"metals","c-green",[2,8,18,32,21,9,2],"Solid",156,1.38,"5f³"],
+      [93,"Np","Neptunium",237,7,9,"metals","c-green",[2,8,18,32,22,9,2],"Solid",155,1.36,"5f⁴"],
+      [94,"Pu","Plutonium",244,8,9,"metals","c-green",[2,8,18,32,24,8,2],"Solid",159,1.28,"5f⁶"],
+      [95,"Am","Americium",243,9,9,"metals","c-green",[2,8,18,32,25,8,2],"Solid",173,1.30,"5f⁷"],
+      [96,"Cm","Curium",247,10,9,"metals","c-green",[2,8,18,32,25,9,2],"Solid",174,1.30,"5f⁷"],
+      [97,"Bk","Berkelium",247,11,9,"metals","c-green",[2,8,18,32,27,8,2],"Solid",170,1.30,"5f⁹"],
+      [98,"Cf","Californium",251,12,9,"metals","c-green",[2,8,18,32,28,8,2],"Solid",186,1.30,"5f¹⁰"],
+      [99,"Es","Einsteinium",252,13,9,"metals","c-green",[2,8,18,32,29,8,2],"Solid",186,1.30,"5f¹¹"],
+      [100,"Fm","Fermium",257,14,9,"metals","c-green",[2,8,18,32,30,8,2],"Solid",null,1.30,"5f¹²"],
+      [101,"Md","Mendelevium",258,15,9,"metals","c-green",[2,8,18,32,31,8,2],"Solid",null,1.30,"5f¹³"],
+      [102,"No","Nobelium",259,16,9,"metals","c-green",[2,8,18,32,32,8,2],"Solid",null,1.30,"5f¹⁴"],
+      [103,"Lr","Lawrencium",266,17,9,"metals","c-green",[2,8,18,32,32,8,3],"Solid",null,1.30,"7p¹"],
+      [104,"Rf","Rutherfordium",267,4,7,"metals","c-green",[2,8,18,32,32,10,2],"Solid",150,null,"6d²"],
+      [105,"Db","Dubnium",268,5,7,"metals","c-green",[2,8,18,32,32,11,2],"Solid",139,null,"6d³"],
+      [106,"Sg","Seaborgium",269,6,7,"metals","c-green",[2,8,18,32,32,12,2],"Solid",132,null,"6d⁴"],
+      [107,"Bh","Bohrium",270,7,7,"metals","c-green",[2,8,18,32,32,13,2],"Solid",128,null,"6d⁵"],
+      [108,"Hs","Hassium",277,8,7,"metals","c-green",[2,8,18,32,32,14,2],"Solid",126,null,"6d⁶"],
+      [109,"Mt","Meitnerium",278,9,7,"metals","c-green",[2,8,18,32,32,15,2],"Solid",128,null,"6d⁷"],
+      [110,"Ds","Darmstadtium",281,10,7,"metals","c-green",[2,8,18,32,32,17,1],"Solid",132,null,"6d⁸"],
+      [111,"Rg","Roentgenium",282,11,7,"metals","c-green",[2,8,18,32,32,18,1],"Solid",138,null,"6d¹⁰"],
+      [112,"Cn","Copernicium",285,12,7,"metals","c-green",[2,8,18,32,32,18,2],"Liquid",147,null,"6d¹⁰"],
+      [113,"Nh","Nihonium",286,13,7,"metals","c-green",[2,8,18,32,32,18,3],"Solid",170,null,"7p¹"],
+      [114,"Fl","Flerovium",289,14,7,"metals","c-green",[2,8,18,32,32,18,4],"Solid",180,null,"7p²"],
+      [115,"Mc","Moscovium",290,15,7,"metals","c-green",[2,8,18,32,32,18,5],"Solid",187,null,"7p³"],
+      [116,"Lv","Livermorium",293,16,7,"metals","c-green",[2,8,18,32,32,18,6],"Solid",183,null,"7p⁴"],
+      [117,"Ts","Tennessine",294,17,7,"halogens","c-green",[2,8,18,32,32,18,7],"Solid",138,null,"7p⁵"],
+      [118,"Og","Oganesson",294,18,7,"noble","c-green",[2,8,18,32,32,18,8],"Solid",152,null,"7p⁶"]
+    ];
+
+    const ELEMENTS = RAW.map(([z, sym, name, mass, group, period, fcat, col, shells, state, radiusPm, en, sub]) => ({
+      z, sym, name, mass, group, period, fcat, col, shells, state, radiusPm, en, sub
+    }));
+
+    let selectedZ = 10;
+    let activeFilter = "all";
+    let searchQuery = "";
+    let cardTab = "view3d";
+
+    // ---------------- THREE.JS 3D ATOM SCENE ----------------
+    let scene, camera, renderer, atomGroup, useWebGL = false;
+    let userRotX = 0.25, userRotY = 0, autoRot = true, atomZoom = 1.0, isDragging3D = false, lastMX = 0, lastMY = 0;
+
+    function initThreeAtom() {
+      const box = document.getElementById("threeAtomBox");
+      try {
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(42, box.clientWidth / box.clientHeight, 0.1, 100);
+        camera.position.set(0, 0, 7.2);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(box.clientWidth, box.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        box.appendChild(renderer.domElement);
+
+        const ambient = new THREE.AmbientLight(0xffffff, 0.85);
+        scene.add(ambient);
+
+        const keyLight = new THREE.PointLight(0x38bdf8, 1.8, 25);
+        keyLight.position.set(5, 5, 6);
+        scene.add(keyLight);
+
+        const rimLight = new THREE.PointLight(0xf472b6, 1.4, 25);
+        rimLight.position.set(-5, -4, 4);
+        scene.add(rimLight);
+
+        atomGroup = new THREE.Group();
+        scene.add(atomGroup);
+        useWebGL = true;
+
+        renderer.domElement.addEventListener("pointerdown", (e) => {
+          isDragging3D = true;
+          autoRot = false;
+          lastMX = e.clientX;
+          lastMY = e.clientY;
+          box.style.cursor = "grabbing";
+        });
+        window.addEventListener("pointermove", (e) => {
+          if (!isDragging3D) return;
+          userRotY += (e.clientX - lastMX) * 0.012;
+          userRotX += (e.clientY - lastMY) * 0.012;
+          lastMX = e.clientX;
+          lastMY = e.clientY;
+        });
+        window.addEventListener("pointerup", () => {
+          isDragging3D = false;
+          box.style.cursor = "grab";
+        });
+      } catch (err) {
+        useWebGL = false;
+        document.getElementById("fallbackAtomSvg").classList.remove("hidden");
+      }
+    }
+
+    function build3DAtomModel(el) {
+      const shells = el.shells;
+      document.getElementById("orbitalSubLabel").textContent = el.sub;
+
+      if (!useWebGL || !atomGroup) {
+        const svg = document.getElementById("fallbackAtomSvg");
+        let sHtml = `<circle cx="120" cy="120" r="14" fill="#ef4444"/>`;
+        shells.forEach((cnt, idx) => {
+          const r = 30 + idx * 17;
+          sHtml += `<circle cx="120" cy="120" r="${r}" fill="none" stroke="rgba(168,85,247,0.45)" stroke-width="1.3"/>`;
+          const nDots = Math.min(cnt, 16);
+          for (let i = 0; i < nDots; i++) {
+            const a = (i / nDots) * Math.PI * 2 + idx * 0.5;
+            sHtml += `<circle cx="${(120 + r * Math.cos(a)).toFixed(1)}" cy="${(120 + r * Math.sin(a)).toFixed(1)}" r="3.5" fill="#4ade80"/>`;
+          }
+        });
+        svg.innerHTML = sHtml;
+        return;
+      }
+
+      while (atomGroup.children.length > 0) {
+        atomGroup.remove(atomGroup.children[0]);
+      }
+
+      // 3D Nucleus Cluster (Protons in crimson, Neutrons in sapphire)
+      const nucGeo = new THREE.SphereGeometry(0.16, 16, 16);
+      const pMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.2 });
+      const nMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.3, metalness: 0.2 });
+
+      const clusterCount = Math.min(18, Math.max(4, Math.round(el.z / 5) + 4));
+      for (let i = 0; i < clusterCount; i++) {
+        const phi = Math.acos(1 - (2 * (i + 0.5)) / clusterCount);
+        const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+        const rad = i === 0 ? 0 : 0.22;
+        const mesh = new THREE.Mesh(nucGeo, i % 2 === 0 ? pMat : nMat);
+        mesh.position.set(
+          rad * Math.sin(phi) * Math.cos(theta),
+          rad * Math.cos(phi),
+          rad * Math.sin(phi) * Math.sin(theta)
+        );
+        atomGroup.add(mesh);
+      }
+
+      // 3D Concentric Shell Rings & Orbiting Electrons
+      const shellColors = [0x4ade80, 0xc084fc, 0x22d3ee, 0xf472b6, 0xfacc15, 0x60a5fa, 0xa78bfa];
+      const rStart = 0.85;
+      const rStep = shells.length > 1 ? 1.55 / (shells.length - 1) : 0;
+      const eGeo = new THREE.SphereGeometry(0.085, 14, 14);
+
+      shells.forEach((cnt, sIdx) => {
+        const radius = shells.length === 1 ? 1.45 : rStart + sIdx * rStep;
+        const colHex = shellColors[sIdx % shellColors.length];
+
+        const ringGeo = new THREE.TorusGeometry(radius, 0.014, 12, 64);
+        const ringMat = new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.45 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI * 0.35 + sIdx * 0.22;
+        ring.rotation.y = sIdx * 0.35;
+        atomGroup.add(ring);
+
+        const eMat = new THREE.MeshStandardMaterial({
+          color: colHex,
+          emissive: colHex,
+          emissiveIntensity: 0.55
+        });
+
+        const eCount = Math.min(cnt, 16);
+        for (let k = 0; k < eCount; k++) {
+          const ang = (k / eCount) * Math.PI * 2 + sIdx * 0.45;
+          const elec = new THREE.Mesh(eGeo, eMat);
+          elec.position.set(radius * Math.cos(ang), radius * Math.sin(ang), 0);
+          ring.add(elec);
+        }
+      });
+    }
+
+    function nudgeRotation() {
+      autoRot = false;
+      userRotY += 0.65;
+    }
+
+    function adjustAtomZoom(delta) {
+      atomZoom = Math.max(0.65, Math.min(1.55, Number((atomZoom + delta).toFixed(2))));
+    }
+
+    function setCardTab(tab) {
+      cardTab = tab;
+      document.getElementById("tab3dInfo").className =
+        tab === "info"
+          ? "rounded-lg border border-cyan-400 bg-cyan-500/25 py-2 text-cyan-200"
+          : "rounded-lg border border-slate-700 bg-slate-900/70 py-2 text-slate-300";
+      document.getElementById("tab3dExplore").className =
+        tab === "explore"
+          ? "rounded-lg border border-emerald-400 bg-emerald-500/25 py-2 text-emerald-200"
+          : "rounded-lg border border-slate-700 bg-slate-900/70 py-2 text-slate-300";
+      document.getElementById("tab3dView").className =
+        tab === "view3d"
+          ? "rounded-lg border border-sky-400 bg-sky-500/25 py-2 text-sky-200"
+          : "rounded-lg border border-slate-700 bg-slate-900/70 py-2 text-slate-300";
+
+      if (tab === "explore") {
+        autoRot = true;
+        switchView("orbital");
+      }
+    }
+
+    // ---------------- PERIODIC GRID & SELECTION ----------------
+    function passFilter(el) {
+      const catOk = activeFilter === "all" || el.fcat === activeFilter;
+      const q = searchQuery.trim().toLowerCase();
+      const qOk = !q || el.name.toLowerCase().includes(q) || el.sym.toLowerCase().includes(q) || String(el.z) === q;
+      return catOk && qOk;
+    }
+
+    function renderGrid() {
+      const container = document.getElementById("gridContainer");
+      container.innerHTML = "";
+      const map = new Map();
+      ELEMENTS.forEach((e) => map.set(`${e.period}-${e.group}`, e));
+
+      for (let r = 1; r <= 9; r++) {
+        if (r === 8) {
+          const gap = document.createElement("div");
+          gap.style.gridColumn = "1 / -1";
+          gap.className = "h-3";
+          container.appendChild(gap);
+        }
+
+        for (let c = 1; c <= 18; c++) {
+          if ((r === 8 || r === 9) && c < 3) {
+            const lbl = document.createElement("div");
+            lbl.className = "flex items-center justify-center font-mono text-[10px] text-slate-500";
+            if (r === 8 && c === 2) lbl.textContent = "57-71";
+            if (r === 9 && c === 2) lbl.textContent = "89-103";
+            container.appendChild(lbl);
+            continue;
+          }
+
+          const el = map.get(`${r}-${c}`);
+          if (!el) {
+            container.appendChild(document.createElement("div"));
+            continue;
+          }
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `el-tile ${el.col} ${el.z === selectedZ ? "el-active" : ""} ${!passFilter(el) ? "el-dim" : ""}`;
+          btn.innerHTML = `
+            <span class="text-[9px] font-bold opacity-85 leading-none">${el.z}</span>
+            <span class="text-sm font-black leading-tight text-white">${el.sym}</span>
+            <span class="truncate text-[8px] opacity-80 leading-none">${el.name}</span>
+          `;
+          btn.onclick = () => selectElement(el.z);
+          container.appendChild(btn);
+        }
+      }
+    }
+
+    function selectElement(z) {
+      selectedZ = z;
+      const el = ELEMENTS.find((x) => x.z === z) || ELEMENTS[9];
+      const pDisp = el.period === 8 ? 6 : el.period === 9 ? 7 : el.period;
+
+      document.getElementById("hdrZ").textContent = el.z;
+      document.getElementById("hdrMass").textContent = Number(el.mass).toFixed(2);
+      document.getElementById("hdrSym").textContent = el.sym;
+      document.getElementById("hdrName").textContent = el.name;
+      document.getElementById("hdrSub").textContent = `Group ${el.group} • Period ${pDisp}`;
+
+      document.getElementById("card3dSym").textContent = el.sym;
+      document.getElementById("card3dZ").textContent = el.z;
+      document.getElementById("card3dName").textContent = el.name.toUpperCase();
+      document.getElementById("card3dShells").textContent = `Shells: ${el.shells.join("  ")}`;
+
+      document.getElementById("subMass").textContent = `${el.mass} u`;
+      document.getElementById("subState").textContent = `${el.state} • ${el.fcat}`;
+      document.getElementById("subRadius").textContent =
+        `${el.radiusPm ? el.radiusPm + " pm" : "—"} • ${el.en !== null ? el.en.toFixed(2) : "N/A"}`;
+
+      build3DAtomModel(el);
+      renderGrid();
+    }
+
+    function setFilter(f) {
+      activeFilter = f;
+      document.querySelectorAll(".f-pill").forEach((b) => {
+        b.className = "f-pill rounded-md border border-slate-700 bg-slate-900/70 px-3 py-1 text-slate-300 hover:border-cyan-400";
+      });
+      const elBtn = document.getElementById(`flt-${f}`);
+      if (elBtn) {
+        elBtn.className = "f-pill rounded-md border border-emerald-400 bg-emerald-500/20 px-3 py-1 text-emerald-300";
+      }
+      renderGrid();
+    }
+
+    function resetDashboard() {
+      searchQuery = "";
+      document.getElementById("searchInput").value = "";
+      atomZoom = 1.0;
+      userRotX = 0.25;
+      userRotY = 0;
+      autoRot = true;
+      setFilter("all");
+      selectElement(10);
+      switchView("table");
+    }
+
+    // ---------------- ORBITAL VISUALIZER ----------------
+    function setPreset(n, l, m) {
+      document.getElementById("rngN").value = n;
+      document.getElementById("rngL").value = l;
+      document.getElementById("rngM").value = m;
+      updateOrbital();
+    }
+
+    function updateOrbital() {
+      const n = parseInt(document.getElementById("rngN").value, 10);
+      const l = Math.min(n - 1, parseInt(document.getElementById("rngL").value, 10));
+      document.getElementById("rngL").value = l;
+      const m = Math.max(-l, Math.min(l, parseInt(document.getElementById("rngM").value, 10)));
+      document.getElementById("rngM").value = m;
+
+      const letters = ["s", "p", "d", "f"];
+      const code = `${n}${letters[l] || "s"}`;
+      document.getElementById("lblN").textContent = n;
+      document.getElementById("lblL").textContent = l;
+      document.getElementById("lblM").textContent = m;
+      document.getElementById("orbTagBadge").textContent = `${code} Orbital`;
+      document.getElementById("orbQReadout").textContent = `n=${n} l=${l} m=${m}`;
+      document.getElementById("orbEnergyVal").textContent = `${(-13.6 / (n * n)).toFixed(3)} eV`;
+      document.getElementById("qBoxN").textContent = n;
+      document.getElementById("qBoxL").textContent = l;
+      document.getElementById("qBoxM").textContent = m;
+      document.getElementById("orbSubshellCode").textContent = code;
+
+      const svg = document.getElementById("orbitalSvg");
+      const lobes = l === 0 ? 1 : l === 1 ? 2 : l === 2 ? 4 : 6;
+      const rx = 46 + n * 24;
+      const ry = l === 0 ? rx : 16 + l * 7;
+
+      let grid = "";
+      for (let x = 40; x <= 440; x += 40) {
+        grid += `<line x1="${x}" y1="20" x2="${x}" y2="400" stroke="rgba(99,102,241,0.12)" stroke-width="1"/>`;
+      }
+      for (let y = 20; y <= 400; y += 40) {
+        grid += `<line x1="40" y1="${y}" x2="440" y2="${y}" stroke="rgba(99,102,241,0.12)" stroke-width="1"/>`;
+      }
+
+      let shapes = `<g class="spin-orb">`;
+      for (let i = 0; i < lobes; i++) {
+        const deg = (i * 180) / lobes + m * 15;
+        shapes += `<ellipse cx="240" cy="210" rx="${rx}" ry="${ry}" transform="rotate(${deg} 240 210)" fill="rgba(34,211,238,0.06)" stroke="#22d3ee" stroke-width="2"/>`;
+      }
+      shapes += `</g><circle cx="240" cy="210" r="6" fill="#f87171"/>`;
+      svg.innerHTML = grid + shapes;
+    }
+
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      searchQuery = e.target.value;
+      renderGrid();
+    });
+
+    initThreeAtom();
+    selectElement(10);
+    updateOrbital();
+
+    function animate3D() {
+      if (useWebGL && renderer && scene && camera && atomGroup) {
+        if (autoRot) userRotY += 0.008;
+        atomGroup.rotation.y = userRotY;
+        atomGroup.rotation.x = userRotX;
+        atomGroup.scale.setScalar(atomZoom);
+        renderer.render(scene, camera);
+      }
+      requestAnimationFrame(animate3D);
+    }
+    requestAnimationFrame(animate3D);
+  </script>
+</body>
+</html>
+```[cite: 11]
